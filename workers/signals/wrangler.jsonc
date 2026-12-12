@@ -1,0 +1,13 @@
+{
+  "name": "tc-signals-public",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "routes": [
+    {"pattern": "tommasocorciulo.com/signals/feed.json", "zone_name": "tommasocorciulo.com"},
+    {"pattern": "tommasocorciulo.com/signals/publish", "zone_name": "tommasocorciulo.com"}
+  ],
+  "d1_databases": [{"binding": "DB", "database_name": "tc-signals-public", "database_id": "b6392103-99b8-4d56-ba02-1d9ced176a2d"}],
+  "triggers": {"crons": ["5 * * * *"]},
+  "limits": {"cpu_ms": 10}
+}
