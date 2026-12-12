@@ -1,31 +1,252 @@
-const $=selector=>document.querySelector(selector);
-const el=(tag,cls,value)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(value!==undefined)node.textContent=value;return node;};
-const formatDay=(day,options={month:'short',day:'numeric'})=>new Intl.DateTimeFormat('en-GB',{...options,timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
-let data,selected;
-function windowDays(){const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).format(Date.now());return {today,oldest:new Date(Date.parse(today+'T12:00:00Z')-6*86400000).toISOString().slice(0,10)};}
-function render(){
-  const {today,oldest}=windowDays();
-  data.editions=data.editions.filter(b=>b.day>=oldest&&b.day<=today);
-  if(!data.editions.some(b=>b.day===selected))selected=data.editions[0]?.day;
-  const brief=data.editions.find(b=>b.day===selected),nav=$('#editions');nav.replaceChildren();
-  for(const edition of data.editions){const button=el('button','',edition.day===today?'Today':formatDay(edition.day));button.type='button';button.append(el('span','',edition.stories.length));button.setAttribute('aria-label',`${formatDay(edition.day,{weekday:'long',month:'long',day:'numeric'})}, ${edition.stories.length} stories`);if(edition.day===selected)button.setAttribute('aria-current','date');button.addEventListener('click',()=>{selected=edition.day;render();$('#editions button[aria-current=date]')?.focus();});nav.append(button);}
-  const feed=$('#feed');feed.replaceChildren();
-  if(!brief){$('#status').textContent='No recent editions';feed.append(el('p','empty','The next briefing will appear here when it is published.'));return;}
-  $('#status').textContent=`${formatDay(brief.day,{weekday:'long',month:'long',day:'numeric'})} · ${brief.stories.length} stories`;
-  const latest=data.editions[0],notice=$('#notice');notice.hidden=latest.day===today;
-  notice.textContent=`Latest edition: ${formatDay(latest.day,{month:'long',day:'numeric'})}. Today's briefing has not been published yet.`;
-  const list=el('div','feed-list');
-  for(const story of brief.stories){
-    const article=el('article','story'),meta=el('div','meta'),source=story.sources[0];
-    const avatar=el('span','avatar',source.author.slice(0,1).toUpperCase());avatar.setAttribute('aria-hidden','true');meta.append(avatar,el('span','author','@'+source.author));
-    const labels=[story.kind==='debate'?'Discussion':'Update',story.catch_up?'Catch-up':null,story.presentation==='excerpt'?'Source excerpt':null].filter(Boolean);meta.append(el('span','labels',labels.join(' · ')));
-    article.append(meta,el('h2','',story.title),el('p','summary',story.summary));
-    if(story.sources.some(s=>s.text_may_be_truncated))article.append(el('p','source-warning','The source preview may be incomplete. Open the original post for the full context.'));
-    const links=el('div','source-links');for(const source of story.sources){if(!/^\d{1,30}$/.test(source.id)||!/^\w{1,15}$/.test(source.author))continue;const a=el('a','',story.sources.length===1?'Read on X':`Read @${source.author} on X`);a.href=`https://x.com/${source.author}/status/${source.id}`;a.target='_blank';a.rel='noopener noreferrer';links.append(a);}article.append(links);list.append(article);
-  }
-  if(brief.stories.length)feed.append(list);else feed.append(el('p','empty','No qualifying stories in this edition.'));
+const $ = selector => document.querySelector(selector);
+const el = (tag, cls, value) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (value !== undefined) node.textContent = value;
+  return node;
+};
+const formatDay = (day, options = { weekday: 'short', day: 'numeric' }) =>
+  new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(new Date(day + 'T12:00:00Z'));
+
+let data, selected, filter = 'all';
+const expandedStories = new Set();
+const openedEditions = new Set();
+
+function windowDays() {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now());
+  return { today, oldest: new Date(Date.parse(today + 'T12:00:00Z') - 6 * 86400000).toISOString().slice(0, 10) };
 }
-try{const response=await fetch('/signals/feed.json',{credentials:'omit',signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error('Feed unavailable');data=await response.json();if(!Array.isArray(data.editions))throw Error('Invalid feed');render();}catch{data=null;$('#status').textContent='Briefing unavailable';$('#feed').replaceChildren(el('p','empty','The briefing could not be loaded. Please try this page again in a moment.'));}
+
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'action-icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(svg.namespaceURI, 'path');
+  path.setAttribute('d', name === 'external' ? 'M14 4h6v6M20 4l-9 9M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5' : 'm7 10 5 5 5-5');
+  svg.append(path);
+  return svg;
+}
+
+function validSource(source) {
+  return source && typeof source.id === 'string' && typeof source.author === 'string'
+    && /^\d{1,30}$/.test(source.id) && /^\w{1,15}$/.test(source.author);
+}
+
+function prepareFeed(payload) {
+  if (!Array.isArray(payload?.editions)) throw Error('Invalid feed');
+  return {
+    editions: payload.editions.filter(edition => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(edition?.day) || !Array.isArray(edition.stories)) return false;
+      const date = new Date(edition.day + 'T12:00:00Z');
+      return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === edition.day;
+    }).map(edition => ({
+      ...edition,
+      stories: edition.stories.filter(story => typeof story?.title === 'string' && typeof story.summary === 'string' && Array.isArray(story.sources))
+        .map(story => ({ ...story, sources: story.sources.filter(validSource) }))
+        .filter(story => story.sources.length),
+    })).sort((a, b) => b.day.localeCompare(a.day)),
+  };
+}
+
+function storyKey(story) { return `${selected}:${story.sources[0].id}`; }
+function currentBriefing() { return data?.editions.find(edition => edition.day === selected); }
+function visibleStories() { return currentBriefing()?.stories.filter(story => filter === 'all' || story.kind === 'debate') || []; }
+function summaryPreview(summary) {
+  const text = summary.trim().replace(/\s+/g, ' ');
+  if (text.length <= 230) return text;
+  const boundary = text.lastIndexOf(' ', 230);
+  return text.slice(0, boundary > 0 ? boundary : 230).trimEnd() + '…';
+}
+
+function emptyState(title, message) {
+  const state = el('div', 'empty-state');
+  state.append(el('h2', '', title), el('p', '', message));
+  return state;
+}
+
+function renderEditions(today) {
+  const nav = $('#editions');
+  nav.replaceChildren();
+  for (const edition of data.editions) {
+    const button = el('button', 'edition-button', edition.day === today ? 'Today' : formatDay(edition.day));
+    button.type = 'button';
+    button.append(el('span', 'edition-count', edition.stories.length));
+    button.setAttribute('aria-label', `${formatDay(edition.day, { weekday: 'long', month: 'long', day: 'numeric' })}, ${edition.stories.length} stories`);
+    if (edition.day === selected) button.setAttribute('aria-current', 'date');
+    button.addEventListener('click', () => {
+      selected = edition.day;
+      render();
+      $('#editions button[aria-current="date"]')?.focus({ preventScroll: true });
+    });
+    nav.append(button);
+  }
+}
+
+function renderStory(story, index) {
+  const key = storyKey(story);
+  const expanded = expandedStories.has(key);
+  const article = el('article', `story${index === 0 ? ' story-lead' : ''}${expanded ? ' is-expanded' : ''}`);
+  const meta = el('div', 'story-meta');
+  const source = story.sources[0];
+  const author = el('div', 'author-group');
+  const initials = (source.author.match(/[A-Z]/g)?.join('') || source.author.slice(0, 2)).slice(0, 2).toUpperCase();
+  const avatar = el('span', 'avatar', initials);
+  avatar.setAttribute('aria-hidden', 'true');
+  author.append(avatar, el('span', 'author', '@' + source.author));
+  const labels = el('div', 'story-labels');
+  labels.append(el('span', 'story-kind', story.kind === 'debate' ? 'Discussion' : 'Update'));
+  if (story.catch_up) labels.append(el('span', 'catch-up', 'Catch-up'));
+  if (story.presentation === 'excerpt') labels.append(el('span', 'catch-up', 'Source excerpt'));
+  meta.append(author, labels);
+
+  const headline = el('h2', '', story.title);
+  headline.id = `story-title-${index}`;
+  article.setAttribute('aria-labelledby', headline.id);
+  article.append(meta, headline);
+
+  const preview = el('p', 'summary summary-preview', summaryPreview(story.summary));
+  preview.hidden = expanded;
+  // The full summary is announced when opened; this preview is only a visual scan aid.
+  preview.setAttribute('aria-hidden', 'true');
+  const detail = el('div', 'story-detail');
+  detail.id = `story-detail-${index}`;
+  detail.hidden = !expanded;
+  detail.append(el('p', 'summary', story.summary));
+  if (story.sources.some(item => item.text_may_be_truncated)) {
+    detail.append(el('p', 'source-warning', 'The source preview may be incomplete. Open the original post for the full context.'));
+  }
+  article.append(preview, detail);
+
+  const actions = el('div', 'story-actions');
+  const links = el('div', 'source-links');
+  for (const [sourceIndex, item] of story.sources.entries()) {
+    const link = el('a', 'source-link', sourceIndex === 0 ? 'Read on X' : `Source ${sourceIndex + 1}`);
+    // Build fixed-host URLs from validated identifiers, never from supplied URLs.
+    link.href = `https://x.com/${item.author}/status/${item.id}`;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.setAttribute('aria-label', `Read source ${sourceIndex + 1}, @${item.author}'s post on X (opens in a new tab)`);
+    link.append(icon('external'));
+    links.append(link);
+  }
+  const toggle = el('button', 'summary-toggle');
+  toggle.type = 'button';
+  toggle.setAttribute('aria-controls', detail.id);
+  const toggleLabel = el('span');
+  toggle.append(toggleLabel, icon('chevron'));
+  function updateExpanded(open) {
+    toggle.setAttribute('aria-expanded', String(open));
+    toggleLabel.textContent = open ? 'Show less' : 'Read summary';
+    detail.hidden = !open;
+    preview.hidden = open;
+    article.classList.toggle('is-expanded', open);
+  }
+  updateExpanded(expanded);
+  toggle.addEventListener('click', () => {
+    if (expandedStories.has(key)) expandedStories.delete(key);
+    else expandedStories.add(key);
+    updateExpanded(expandedStories.has(key));
+    updateExpandAll();
+  });
+  actions.append(links, toggle);
+  article.append(actions);
+  return article;
+}
+
+function updateExpandAll() {
+  const stories = visibleStories();
+  const allExpanded = stories.length > 0 && stories.every(story => expandedStories.has(storyKey(story)));
+  $('#expand-all').textContent = allExpanded ? 'Collapse all' : 'Expand all';
+  $('#expand-all').disabled = stories.length === 0;
+}
+
+function renderStories() {
+  const stories = visibleStories();
+  const feed = $('#feed');
+  feed.replaceChildren();
+  document.querySelectorAll('[data-filter]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.filter === filter)));
+  if (!stories.length) {
+    feed.append(emptyState(filter === 'debate' ? 'No discussions in this edition' : 'A quiet edition', filter === 'debate' ? 'The updates are waiting in All stories.' : 'No qualifying stories were included in this briefing.'));
+  } else {
+    const list = el('div', 'feed-list');
+    stories.forEach((story, index) => list.append(renderStory(story, index)));
+    feed.append(list);
+  }
+  $('#feed-end').hidden = !stories.length;
+  updateExpandAll();
+}
+
+function render() {
+  const { today, oldest } = windowDays();
+  data.editions = data.editions.filter(brief => brief.day >= oldest && brief.day <= today);
+  if (!data.editions.some(brief => brief.day === selected)) selected = data.editions[0]?.day;
+  const brief = currentBriefing();
+  renderEditions(today);
+  $('#feed').setAttribute('aria-busy', 'false');
+  $('#feed-controls').hidden = !brief;
+  const notice = $('#notice');
+  notice.hidden = true;
+  if (!brief) {
+    $('#status').textContent = 'The latest seven days, in one place.';
+    $('#feed').replaceChildren(emptyState('The next edition is on its way', 'The latest briefing will appear here when it is published.'));
+    $('#feed-end').hidden = true;
+    return;
+  }
+
+  const words = brief.stories.reduce((count, story) => count + `${story.title} ${story.summary}`.trim().split(/\s+/).length, 0);
+  const readMinutes = Math.max(1, Math.ceil(words / 220));
+  $('#status').replaceChildren(
+    el('span', 'edition-date', formatDay(brief.day, { weekday: 'long', month: 'long', day: 'numeric' })),
+    el('span', 'edition-stats', `${brief.stories.length} ${brief.stories.length === 1 ? 'story' : 'stories'} · ${readMinutes} min read`),
+  );
+  const latest = data.editions[0];
+  if (latest.day !== today) {
+    notice.hidden = false;
+    notice.textContent = `Latest edition: ${formatDay(latest.day, { month: 'long', day: 'numeric' })}. Today's briefing has not been published yet.`;
+  }
+  if (!openedEditions.has(selected)) {
+    if (brief.stories[0]) expandedStories.add(storyKey(brief.stories[0]));
+    openedEditions.add(selected);
+  }
+  renderStories();
+}
+
+document.querySelectorAll('[data-filter]').forEach(button => {
+  button.addEventListener('click', () => {
+    filter = button.dataset.filter;
+    renderStories();
+  });
+});
+
+$('#expand-all').addEventListener('click', () => {
+  const stories = visibleStories();
+  const collapse = stories.every(story => expandedStories.has(storyKey(story)));
+  for (const story of stories) {
+    if (collapse) expandedStories.delete(storyKey(story));
+    else expandedStories.add(storyKey(story));
+  }
+  renderStories();
+});
+
+try {
+  const response = await fetch('/signals/feed.json', { credentials: 'omit', signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw Error('Feed unavailable');
+  data = prepareFeed(await response.json());
+  render();
+} catch {
+  data = null;
+  $('#status').textContent = 'Briefing unavailable';
+  $('#feed').setAttribute('aria-busy', 'false');
+  $('#feed').replaceChildren(emptyState('The briefing could not be loaded', 'Please try this page again in a moment.'));
+}
+
 // Expire old editions even if this browser tab is left open across midnight.
-let renderedDay=windowDays().today;
-setInterval(()=>{const today=windowDays().today;if(data&&today!==renderedDay){renderedDay=today;render();}},60000);
+let renderedDay = windowDays().today;
+setInterval(() => {
+  const today = windowDays().today;
+  if (data && today !== renderedDay) {
+    renderedDay = today;
+    render();
+  }
+}, 60000);
