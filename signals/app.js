@@ -25,6 +25,7 @@ function render(){
   }
   if(brief.stories.length)feed.append(list);else feed.append(el('p','empty','No qualifying stories in this edition.'));
 }
-try{const response=await fetch('/signals/feed.json',{credentials:'omit',signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error('Feed unavailable');data=await response.json();if(!Array.isArray(data.editions))throw Error('Invalid feed');render();}catch{$('#status').textContent='Briefing unavailable';$('#feed').replaceChildren(el('p','empty','The briefing could not be loaded. Please try this page again in a moment.'));}
+try{const response=await fetch('/signals/feed.json',{credentials:'omit',signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error('Feed unavailable');data=await response.json();if(!Array.isArray(data.editions))throw Error('Invalid feed');render();}catch{data=null;$('#status').textContent='Briefing unavailable';$('#feed').replaceChildren(el('p','empty','The briefing could not be loaded. Please try this page again in a moment.'));}
 // Expire old editions even if this browser tab is left open across midnight.
-setInterval(()=>{if(data)render();},60000);
+let renderedDay=windowDays().today;
+setInterval(()=>{const today=windowDays().today;if(data&&today!==renderedDay){renderedDay=today;render();}},60000);
