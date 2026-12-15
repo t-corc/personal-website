@@ -49,6 +49,35 @@ function prepareFeed(payload) {
   };
 }
 
+const node=(tag,text,cls)=>el(tag,cls,text);
+
+function renderExecutive(edition) {
+  const root=document.querySelector('#executive-summary');root.replaceChildren();root.hidden=!edition;
+  if(!edition)return;
+  root.append(node('h2','Executive summary'));
+  const summary=edition.executive_summary;
+  if(summary)root.append(node('p',summary));
+  else {
+    root.append(node('p',edition.stories.length?'The main points from this edition:':'No qualifying stories were captured for this edition.'));
+    const list=node('ul');
+    edition.stories.slice(0,3).forEach(s=>list.append(node('li',s.summary.match(/^.*?[.!?](?:\s|$)/s)?.[0]?.trim()||s.title)));
+    if(edition.stories.length)root.append(list);
+  }
+  if(edition.discussion_note)root.append(node('p',edition.discussion_note,'discussion-note'));
+}
+function discussionDetails(story) {
+  const d=story.discussion;if(!d)return null;
+  const root=node('section',null,'discussion-detail');root.setAttribute('aria-label','Discussion perspectives');
+  root.append(node('h3',d.question));
+  for(const p of d.perspectives||[]) {
+    const source=story.sources.find(s=>s.id===p.source_id);if(!source)continue;
+    const block=node('div',null,'perspective');
+    const link=node('a','@'+source.author);link.href=`https://x.com/${source.author}/status/${source.id}`;link.target='_blank';link.rel='noopener noreferrer';
+    block.append(link,node('p',p.position));root.append(block);
+  }
+  root.append(node('h3','Why it matters'),node('p',d.why_it_matters),node('h3','Still open'),node('p',d.open_question));return root;
+}
+
 function storyKey(story) { return `${selected}:${story.sources[0].id}`; }
 function currentBriefing() { return data?.editions.find(edition => edition.day === selected); }
 function visibleStories() { return currentBriefing()?.stories.filter(story => filter === 'all' || story.kind === 'debate') || []; }
@@ -113,6 +142,7 @@ function renderStory(story, index) {
   detail.id = `story-detail-${index}`;
   detail.hidden = !expanded;
   detail.append(el('p', 'summary', story.summary));
+  const discussion=discussionDetails(story);if(discussion)detail.append(discussion);
   if (story.sources.some(item => item.text_may_be_truncated)) {
     detail.append(el('p', 'source-warning', 'The source preview may be incomplete. Open the original post for the full context.'));
   }
@@ -167,7 +197,7 @@ function renderStories() {
   feed.replaceChildren();
   document.querySelectorAll('[data-filter]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.filter === filter)));
   if (!stories.length) {
-    feed.append(emptyState(filter === 'debate' ? 'No discussions in this edition' : 'A quiet edition', filter === 'debate' ? 'The updates are waiting in All stories.' : 'No qualifying stories were included in this briefing.'));
+    feed.append(emptyState(filter === 'debate' ? 'No discussions in this edition' : 'A quiet edition', filter === 'debate' ? currentBriefing()?.discussion_note || 'No substantive exchange was captured in the available sources. This does not mean no discussion took place.' : 'No qualifying stories were included in this briefing.'));
   } else {
     const list = el('div', 'feed-list');
     stories.forEach((story, index) => list.append(renderStory(story, index)));
@@ -182,6 +212,7 @@ function render() {
   data.editions = data.editions.filter(brief => brief.day >= oldest && brief.day <= today);
   if (!data.editions.some(brief => brief.day === selected)) selected = data.editions[0]?.day;
   const brief = currentBriefing();
+  renderExecutive(brief);
   renderEditions(today);
   $('#feed').setAttribute('aria-busy', 'false');
   $('#feed-controls').hidden = !brief;

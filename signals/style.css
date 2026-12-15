@@ -138,3 +138,5 @@ h2 { font-size: 24px; line-height: 1.25; letter-spacing: -.55px; font-weight: 65
   .loading-dot { animation: pulse 1.5s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .3; } }
 }
+
+.executive-summary{padding:24px;margin:24px 0;background:#141a23;border:1px solid #28313f;border-left:3px solid #96b6ff;border-radius:16px;color:#c3ccda}.executive-summary h2{font-size:1.15rem;color:#f1f4f8;margin:0 0 14px}.executive-summary p,.executive-summary li{font-size:1rem;line-height:1.7;white-space:pre-line}.executive-summary ul{padding-left:22px}.executive-summary li+li{margin-top:10px}.discussion-note{color:#94a0b2}.discussion-detail{margin-top:22px}.discussion-detail h3{font-size:1rem;color:#f1f4f8;margin:20px 0 8px}.discussion-detail p{font-size:1rem;line-height:1.7;white-space:pre-line}.perspective{border-left:2px solid #96b6ff;padding-left:16px;margin:16px 0}.perspective a{color:#96b6ff;font-size:1rem;font-weight:600}.perspective p{margin:8px 0}.executive-summary[hidden]{display:none}
