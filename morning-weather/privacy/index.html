@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f2e6">
+  <meta name="description" content="Privacy and support for the Morning Weather iPhone app.">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Morning Weather · Privacy and support</title>
+  <link rel="canonical" href="https://tommasocorciulo.com/morning-weather/privacy/">
+  <link rel="stylesheet" href="/morning-weather/privacy/style.css">
+</head>
+<body>
+  <header><span class="brand">🌤️ Morning Weather</span><a href="#support">Get support</a></header>
+  <main>
+    <p class="eyebrow">Privacy and support</p>
+    <h1>Your weather, with a clear view of your data.</h1>
+    <p class="intro">Morning Weather is an independent iPhone app by Tommaso Corciulo. It gives you a daily forecast and compares how the temperature feels with yesterday.</p>
+    <p class="updated">Last updated: 19 December 2026</p>
+
+    <section>
+      <h2>Weather and location</h2>
+      <p>You can choose a city or ask the app to use your current location. If you choose your location, the app rounds its coordinates to one decimal place (roughly 10 km) before saving or sending them. You can deny location access and search for a city instead.</p>
+      <p>To provide a forecast, the app sends the saved city's coordinates or those rounded location coordinates to Open-Meteo over HTTPS. City searches send the city name you enter to Open-Meteo's geocoding service. Your device's IP address and ordinary connection details are also available to Open-Meteo when it handles these requests. Open-Meteo controls its own service records and retention; see its <a href="https://open-meteo.com/en/terms">terms and privacy information</a>.</p>
+      <p>We do not run a weather server or receive your location or city searches ourselves. The forecast and comparison use Open-Meteo weather-model data and can be inaccurate.</p>
+    </section>
+
+    <section>
+      <h2>What stays on your iPhone</h2>
+      <p>The app saves your selected place, language, daily reminder setting and reminder time on your iPhone. The reminder is a local notification; it asks you to open the app for fresh weather and does not fetch weather in the background. The Siri action fetches weather when you ask for a summary. Removing the app removes its locally saved settings, subject to your device backup settings.</p>
+      <p>No account is required. The app has no advertising, analytics SDK, tracking, paid features or AI service. It does not access contacts, photos or the microphone.</p>
+    </section>
+
+    <section>
+      <h2>TestFlight beta</h2>
+      <p>If you install the beta through TestFlight, Apple may share beta usage, crash information, feedback and screenshots you choose to send with the developer. We use these to fix the app, not for advertising. Apple controls its TestFlight records and retention; see <a href="https://www.apple.com/legal/privacy/data/en/test-flight/">TestFlight and privacy</a>. You can stop testing in TestFlight and remove the app.</p>
+    </section>
+
+    <section id="support" class="support">
+      <h2>Support and privacy requests</h2>
+      <p>Email <a href="mailto:tommasocorciulo02@icloud.com?subject=Morning%20Weather%20support">tommasocorciulo02@icloud.com</a> for help, feedback, or privacy requests. If you email us, Tommaso Corciulo receives your address and what you send through iCloud Mail. We keep support emails for up to one year after the issue is resolved, then delete them; you may ask for earlier deletion.</p>
+      <p>For a weather issue, include the city, approximate time, iPhone model and iOS version if useful. Please omit exact coordinates, passwords and other private details.</p>
+    </section>
+  </main>
+  <footer><span>By Tommaso Corciulo</span><a href="https://open-meteo.com/">Weather data by Open-Meteo</a></footer>
+</body>
+</html>
